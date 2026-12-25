@@ -11,10 +11,83 @@ const storedNick = localStorage.getItem("wt_nick") || `User_${Math.floor(100 + M
 const nickInput = document.getElementById("nickInput");
 nickInput.value = storedNick;
 
-nickInput.addEventListener("change", () => {
-  const val = nickInput.value.trim() || "Гість";
-  localStorage.setItem("wt_nick", val);
-  window.location.reload();
+// Налаштування в localStorage (Апдейт 1.0)
+const settingsKey = "wt_settings_v1";
+const wtSettings = Object.assign(
+  {
+    theme: "xmas",
+    showSeconds: true,
+    fsPopups: true,
+    animations: true
+  },
+  JSON.parse(localStorage.getItem(settingsKey) || "{}")
+);
+
+const themeSelect = document.getElementById("themeSelect");
+const toggleSeconds = document.getElementById("toggleSeconds");
+const toggleFsPopups = document.getElementById("toggleFsPopups");
+const toggleAnimations = document.getElementById("toggleAnimations");
+
+function applyWtSettings() {
+  document.body.dataset.theme = wtSettings.theme;
+  document.body.classList.toggle("hide-fs-popups", !wtSettings.fsPopups);
+  document.body.classList.toggle("reduce-motion", !wtSettings.animations);
+  localStorage.setItem(settingsKey, JSON.stringify(wtSettings));
+
+  if (themeSelect) themeSelect.value = wtSettings.theme;
+  if (toggleSeconds) toggleSeconds.checked = wtSettings.showSeconds;
+  if (toggleFsPopups) toggleFsPopups.checked = wtSettings.fsPopups;
+  if (toggleAnimations) toggleAnimations.checked = wtSettings.animations;
+}
+
+themeSelect?.addEventListener("change", (e) => {
+  wtSettings.theme = e.target.value;
+  applyWtSettings();
+});
+toggleSeconds?.addEventListener("change", (e) => {
+  wtSettings.showSeconds = e.target.checked;
+  applyWtSettings();
+});
+toggleFsPopups?.addEventListener("change", (e) => {
+  wtSettings.fsPopups = e.target.checked;
+  applyWtSettings();
+});
+toggleAnimations?.addEventListener("change", (e) => {
+  wtSettings.animations = e.target.checked;
+  applyWtSettings();
+});
+applyWtSettings();
+
+function formatChatTime(ts = Date.now()) {
+  return new Intl.DateTimeFormat("uk-UA", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: wtSettings.showSeconds ? "2-digit" : undefined
+  }).format(new Date(ts));
+}
+
+const fsChatOverlay = document.getElementById("fsChatOverlay");
+function pushFsToast(author, text, ts = Date.now()) {
+  if (!wtSettings.fsPopups || !fsChatOverlay) return;
+  const el = document.createElement("div");
+  el.className = "fs-toast";
+  el.textContent = `${formatChatTime(ts)} · ${author}: ${text}`;
+  fsChatOverlay.appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+// Трекінг відсутності (30+ сек поза вкладкою -> тост при поверненні на Play)
+let hiddenAt = null;
+let awaitingReturnPlay = false;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    hiddenAt = Date.now();
+  } else {
+    if (hiddenAt && Date.now() - hiddenAt >= 30_000) {
+      awaitingReturnPlay = true;
+    }
+    hiddenAt = null;
+  }
 });
 
 const socket = io({
@@ -22,6 +95,18 @@ const socket = io({
     room: roomId,
     nick: storedNick
   }
+});
+
+function emitReturnedPlayIfNeeded() {
+  if (!awaitingReturnPlay) return;
+  awaitingReturnPlay = false;
+  socket.emit("player:returned_play");
+}
+
+nickInput.addEventListener("change", () => {
+  const val = nickInput.value.trim() || "Гість";
+  localStorage.setItem("wt_nick", val);
+  socket.emit("nick:update", { nick: val });
 });
 
 // DOM-елементи
@@ -32,6 +117,7 @@ const urlInput = document.getElementById("urlInput");
 const loadUrlBtn = document.getElementById("loadUrlBtn");
 const localFileInput = document.getElementById("localFileInput");
 const copyLinkBtn = document.getElementById("copyLinkBtn");
+const fullscreenBtn = document.getElementById("fullscreenBtn");
 const syncPlayBtn = document.getElementById("syncPlayBtn");
 const syncPauseBtn = document.getElementById("syncPauseBtn");
 const forceSyncBtn = document.getElementById("forceSyncBtn");
@@ -40,9 +126,69 @@ const reactionsLayer = document.getElementById("reactionsLayer");
 const chatMessages = document.getElementById("chatMessages");
 const chatForm = document.getElementById("chatForm");
 const chatInput = document.getElementById("chatInput");
+const usersBtn = document.getElementById("usersBtn");
+const closeUsersBtn = document.getElementById("closeUsersBtn");
+const usersDrawer = document.getElementById("usersDrawer");
+const usersList = document.getElementById("usersList");
+const settingsBtn = document.getElementById("settingsBtn");
+const closeSettingsBtn = document.getElementById("closeSettingsBtn");
+const settingsModal = document.getElementById("settingsModal");
+
+// Перемикач вкладок (Кіно / Музика / Ігри)
+const tabBtns = document.querySelectorAll(".tab-btn");
+const tabPanels = document.querySelectorAll(".tab-panel");
+tabBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const target = btn.dataset.tab;
+    tabBtns.forEach((b) => {
+      const active = b === btn;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    tabPanels.forEach((panel) => {
+      const match = panel.dataset.panel === target;
+      panel.hidden = !match;
+      panel.classList.toggle("active", match);
+    });
+  });
+});
+
+// Дровер учасників і модалка налаштувань
+usersBtn?.addEventListener("click", () => {
+  if (usersDrawer) usersDrawer.hidden = false;
+});
+closeUsersBtn?.addEventListener("click", () => {
+  if (usersDrawer) usersDrawer.hidden = true;
+});
+usersDrawer?.addEventListener("click", (e) => {
+  if (e.target === usersDrawer) usersDrawer.hidden = true;
+});
+
+settingsBtn?.addEventListener("click", () => {
+  if (settingsModal) settingsModal.hidden = false;
+});
+closeSettingsBtn?.addEventListener("click", () => {
+  if (settingsModal) settingsModal.hidden = true;
+});
+settingsModal?.addEventListener("click", (e) => {
+  if (e.target === settingsModal) settingsModal.hidden = true;
+});
+
+// Fullscreen по контейнеру сцени
+fullscreenBtn?.addEventListener("click", async () => {
+  const stage = document.getElementById("stageWrapper");
+  if (!stage) return;
+  try {
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      await (stage.requestFullscreen?.() || stage.webkitRequestFullscreen?.());
+    } else {
+      await (document.exitFullscreen?.() || document.webkitExitFullscreen?.());
+    }
+  } catch (_) {}
+});
 
 let currentSource = { type: "none", value: "", meta: "" };
-let isRemoteAction = false; // Захист від петель подій при програмному керуванні плеєром
+let isRemoteAction = false;
 let ytPlayer = null;
 let ytReady = false;
 let pendingYtSource = null;
@@ -118,6 +264,7 @@ function createOrLoadYouTube(videoId, startSec = 0, autoPlay = false) {
           if (isRemoteAction) return;
           const t = event.target.getCurrentTime ? event.target.getCurrentTime() : 0;
           if (event.data === YT.PlayerState.PLAYING) {
+            emitReturnedPlayIfNeeded();
             socket.emit("player:play", { currentTime: t });
           } else if (event.data === YT.PlayerState.PAUSED) {
             socket.emit("player:pause", { currentTime: t });
@@ -244,6 +391,7 @@ function setPlayerPlaybackRate(rate) {
 // --- Локальні події HTML5 <video> ---
 htmlVideo.addEventListener("play", () => {
   if (isRemoteAction) return;
+  emitReturnedPlayIfNeeded();
   socket.emit("player:play", { currentTime: htmlVideo.currentTime });
 });
 
@@ -278,17 +426,17 @@ localFileInput.addEventListener("change", (e) => {
 
   const source = {
     type: "local",
-    value: "", // локальний шлях/blob не передаємо на сервер; кожен обирає свій файл
+    value: "",
     meta: file.name
   };
 
-  // Застосовуємо локально одразу та сповіщаємо кімнату про обраний файл
   applySource(source, 0, false);
   socket.emit("media:change", { source });
 });
 
 syncPlayBtn.addEventListener("click", () => {
   const t = getPlayerTime();
+  emitReturnedPlayIfNeeded();
   playPlayer();
   socket.emit("player:play", { currentTime: t });
 });
@@ -304,7 +452,7 @@ function reconcileWithTarget(targetTime, isPlaying) {
   if (currentSource.type === "none") return;
 
   const localTime = getPlayerTime();
-  const diff = targetTime - localTime; // > 0: відстаємо; < 0: випереджаємо
+  const diff = targetTime - localTime;
   const absDiff = Math.abs(diff);
 
   if (isPlaying) {
@@ -314,7 +462,6 @@ function reconcileWithTarget(targetTime, isPlaying) {
     setPlayerPlaybackRate(1.0);
   }
 
-  // Якщо розсинхрон більше 1.8 сек — робимо жорсткий seek
   if (absDiff > 1.8) {
     setPlayerPlaybackRate(1.0);
     setPlayerTime(targetTime);
@@ -322,7 +469,6 @@ function reconcileWithTarget(targetTime, isPlaying) {
     return;
   }
 
-  // Плавна корекція швидкістю при розсинхроні від 0.15с до 1.8с
   if (isPlaying && absDiff > 0.15) {
     const rate = diff > 0 ? 1.06 : 0.94;
     setPlayerPlaybackRate(rate);
@@ -336,14 +482,14 @@ function reconcileWithTarget(targetTime, isPlaying) {
 forceSyncBtn.addEventListener("click", () => {
   socket.emit("player:heartbeat", {
     currentTime: getPlayerTime(),
-    isPlaying: currentSource.type === "youtube" && ytPlayer && ytPlayer.getPlayerState
-      ? ytPlayer.getPlayerState() === YT.PlayerState.PLAYING
-      : !htmlVideo.paused
+    isPlaying:
+      currentSource.type === "youtube" && ytPlayer && ytPlayer.getPlayerState
+        ? ytPlayer.getPlayerState() === YT.PlayerState.PLAYING
+        : !htmlVideo.paused
   });
   syncStatus.textContent = "Запит синхронізації надіслано";
 });
 
-// Періодично відправляємо стан, щоб учасники з невеликим дрейфом плавно вирівнювались
 setInterval(() => {
   if (currentSource.type === "none") return;
   const playing =
@@ -365,6 +511,25 @@ socket.on("room:state", (state) => {
   if (state.source && state.source.type !== "none") {
     applySource(state.source, state.currentTime, state.isPlaying);
   }
+});
+
+socket.on("room:users", (users = []) => {
+  if (!usersList) return;
+  usersList.innerHTML = "";
+  users.forEach((u) => {
+    const li = document.createElement("li");
+    const nameSpan = document.createElement("span");
+    nameSpan.textContent = u.nick || "Гість";
+    const statusSpan = document.createElement("span");
+    statusSpan.textContent = u.online ? "онлайн" : "офлайн";
+    li.append(nameSpan, statusSpan);
+    usersList.appendChild(li);
+  });
+});
+
+socket.on("room:toast", ({ text, ts }) => {
+  appendSystemMessage(text, ts);
+  pushFsToast("Кімната", text, ts);
 });
 
 socket.on("media:change", ({ source, isPlaying, currentTime, by }) => {
@@ -403,23 +568,32 @@ socket.on("player:sync_tick", ({ currentTime, isPlaying, updatedAt }) => {
 });
 
 // --- Чат ---
-function appendChatMessage(author, text) {
+function appendChatMessage(author, text, ts = Date.now()) {
   const div = document.createElement("div");
   div.className = "chat-msg";
+
+  const timeSpan = document.createElement("span");
+  timeSpan.className = "time";
+  timeSpan.textContent = formatChatTime(ts);
+
   const authorSpan = document.createElement("span");
   authorSpan.className = "author";
   authorSpan.textContent = `${author}:`;
+
   const textSpan = document.createElement("span");
   textSpan.textContent = text;
-  div.append(authorSpan, textSpan);
+
+  div.append(timeSpan, authorSpan, textSpan);
   chatMessages.appendChild(div);
   chatMessages.scrollTop = chatMessages.scrollHeight;
+
+  pushFsToast(author, text, ts);
 }
 
-function appendSystemMessage(text) {
+function appendSystemMessage(text, ts = Date.now()) {
   const div = document.createElement("div");
   div.className = "chat-system";
-  div.textContent = text;
+  div.textContent = `${formatChatTime(ts)} · ${text}`;
   chatMessages.appendChild(div);
   chatMessages.scrollTop = chatMessages.scrollHeight;
 }
@@ -432,12 +606,12 @@ chatForm.addEventListener("submit", (e) => {
   chatInput.value = "";
 });
 
-socket.on("chat:message", ({ author, text }) => {
-  appendChatMessage(author, text);
+socket.on("chat:message", ({ author, text, ts }) => {
+  appendChatMessage(author, text, ts);
 });
 
-socket.on("chat:system", ({ text }) => {
-  appendSystemMessage(text);
+socket.on("chat:system", ({ text, ts }) => {
+  appendSystemMessage(text, ts);
 });
 
 // --- Літаючі реакції ---
@@ -447,13 +621,17 @@ document.querySelectorAll(".reaction-btn").forEach((btn) => {
   });
 });
 
-socket.on("reaction:show", ({ emoji }) => {
+socket.on("reaction:show", ({ emoji, by }) => {
   const el = document.createElement("div");
   el.className = "floating-reaction";
   el.textContent = emoji;
   el.style.left = `${8 + Math.random() * 84}%`;
   reactionsLayer.appendChild(el);
   setTimeout(() => el.remove(), 2500);
+
+  if (by) {
+    pushFsToast(by, emoji);
+  }
 });
 
 // --- Копіювання лінку кімнати ---
