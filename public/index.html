@@ -9,72 +9,155 @@
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 </head>
 <body>
+  <div class="garland" aria-hidden="true"></div>
+
   <header class="topbar">
-    <div class="brand">Watch<span>Together</span></div>
+    <div class="brand-wrap">
+      <span class="tree-icon" aria-hidden="true">🎄</span>
+      <div class="brand snow-cap">Watch<span>Together</span></div>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Розділи кімнати">
+      <button class="tab-btn active" data-tab="watch" type="button" role="tab" aria-selected="true">Кіно</button>
+      <button class="tab-btn" data-tab="music" type="button" role="tab" aria-selected="false">Музика</button>
+      <button class="tab-btn" data-tab="games" type="button" role="tab" aria-selected="false">Ігри</button>
+    </nav>
+
     <div class="room-controls">
       <input id="nickInput" type="text" maxlength="24" placeholder="Твій нік" />
+      <button id="usersBtn" type="button">Хто в кімнаті</button>
+      <button id="settingsBtn" type="button">Налаштування</button>
       <button id="copyLinkBtn" type="button">Скопіювати лінк кімнати</button>
     </div>
   </header>
 
   <main class="container">
-    <section class="media-bar">
-      <div class="url-group">
-        <input
-          id="urlInput"
-          type="text"
-          placeholder="Встав YouTube-посилання або прямий лінк на .mp4 / .m3u8"
-        />
-        <button id="loadUrlBtn" type="button">Завантажити</button>
-      </div>
-
-      <label class="file-btn">
-        Обрати файл з ПК
-        <input id="localFileInput" type="file" accept="video/*" hidden />
-      </label>
-    </section>
-
-    <section class="stage-card">
-      <div class="stage-wrapper" id="stageWrapper">
-        <div id="emptyState" class="empty-state">
-          Обери YouTube-відео, пряме посилання (.mp4 / .m3u8) або локальний файл із ПК
+    <!-- Вкладка 1: Кіно -->
+    <div class="tab-panel active" data-panel="watch">
+      <section class="media-bar">
+        <div class="url-group">
+          <input
+            id="urlInput"
+            type="text"
+            placeholder="Встав YouTube-посилання або прямий лінк на .mp4 / .m3u8"
+          />
+          <button id="loadUrlBtn" type="button">Завантажити</button>
         </div>
 
-        <!-- Контейнер для HTML5 <video> (прямі лінки та локальні файли) -->
-        <video id="htmlVideo" controls playsinline style="display: none;"></video>
+        <label class="file-btn">
+          Обрати файл з ПК
+          <input id="localFileInput" type="file" accept="video/*" hidden />
+        </label>
+      </section>
 
-        <!-- Контейнер для YouTube IFrame API -->
-        <div id="ytPlayerContainer" style="display: none;"></div>
+      <section class="stage-card">
+        <div class="stage-wrapper" id="stageWrapper">
+          <div id="emptyState" class="empty-state">
+            Обери YouTube-відео, пряме посилання (.mp4 / .m3u8) або локальний файл із ПК
+          </div>
 
-        <!-- Оверлей для літаючих реакцій -->
-        <div id="reactionsLayer" class="reactions-layer" aria-hidden="true"></div>
-      </div>
+          <!-- Контейнер для HTML5 <video> (прямі лінки та локальні файли) -->
+          <video id="htmlVideo" controls playsinline style="display: none;"></video>
 
-      <div class="custom-sync-bar">
-        <button id="syncPlayBtn" type="button">▶ Play</button>
-        <button id="syncPauseBtn" type="button">⏸ Pause</button>
-        <button id="forceSyncBtn" type="button">⟳ Синхронізувати</button>
-        <span id="syncStatus" class="sync-status">Статус: очікування</span>
-      </div>
+          <!-- Контейнер для YouTube IFrame API -->
+          <div id="ytPlayerContainer" style="display: none;"></div>
 
-      <div class="reactions-bar">
-        <button class="reaction-btn" data-emoji="🔥" type="button">🔥</button>
-        <button class="reaction-btn" data-emoji="😂" type="button">😂</button>
-        <button class="reaction-btn" data-emoji="❤️" type="button">❤️</button>
-        <button class="reaction-btn" data-emoji="😮" type="button">😮</button>
-        <button class="reaction-btn" data-emoji="👏" type="button">👏</button>
-        <button class="reaction-btn" data-emoji="💀" type="button">💀</button>
+          <!-- Оверлей для літаючих реакцій -->
+          <div id="reactionsLayer" class="reactions-layer" aria-hidden="true"></div>
+
+          <!-- Напівпрозорі повідомлення у повноекранному режимі -->
+          <div id="fsChatOverlay" class="fs-chat-overlay" aria-live="polite"></div>
+        </div>
+
+        <div class="custom-sync-bar">
+          <button id="syncPlayBtn" type="button">▶ Play</button>
+          <button id="syncPauseBtn" type="button">⏸ Pause</button>
+          <button id="forceSyncBtn" type="button">⟳ Синхронізувати</button>
+          <button id="fullscreenBtn" type="button">⛶ Fullscreen</button>
+          <span id="syncStatus" class="sync-status">Статус: очікування</span>
+        </div>
+
+        <div class="reactions-bar">
+          <button class="reaction-btn" data-emoji="🔥" type="button">🔥</button>
+          <button class="reaction-btn" data-emoji="😂" type="button">😂</button>
+          <button class="reaction-btn" data-emoji="❤️" type="button">❤️</button>
+          <button class="reaction-btn" data-emoji="😮" type="button">😮</button>
+          <button class="reaction-btn" data-emoji="👏" type="button">👏</button>
+          <button class="reaction-btn" data-emoji="💀" type="button">💀</button>
+        </div>
+      </section>
+
+      <section class="chat-card">
+        <div id="chatMessages" class="chat-messages"></div>
+        <form id="chatForm" class="chat-form">
+          <input id="chatInput" type="text" maxlength="500" placeholder="Написати в чат..." autocomplete="off" />
+          <button type="submit">Надіслати</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- Вкладка 2: Музика -->
+    <section class="tab-panel" data-panel="music" hidden>
+      <div class="panel-card">
+        <h3>Музика</h3>
+        <p>Скоро.</p>
       </div>
     </section>
 
-    <section class="chat-card">
-      <div id="chatMessages" class="chat-messages"></div>
-      <form id="chatForm" class="chat-form">
-        <input id="chatInput" type="text" maxlength="500" placeholder="Написати в чат..." autocomplete="off" />
-        <button type="submit">Надіслати</button>
-      </form>
+    <!-- Вкладка 3: Ігри -->
+    <section class="tab-panel" data-panel="games" hidden>
+      <div class="panel-card">
+        <h3>Ігри</h3>
+        <p>Скоро.</p>
+      </div>
     </section>
   </main>
+
+  <!-- Дровер учасників -->
+  <aside id="usersDrawer" class="drawer-backdrop" hidden>
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <h4>Хто в кімнаті</h4>
+        <button id="closeUsersBtn" type="button">✕</button>
+      </div>
+      <ul id="usersList" class="users-list"></ul>
+    </div>
+  </aside>
+
+  <!-- Модалка налаштувань (локально в localStorage) -->
+  <div id="settingsModal" class="modal-backdrop" hidden>
+    <div class="modal-panel">
+      <div class="drawer-head">
+        <h4>Налаштування</h4>
+        <button id="closeSettingsBtn" type="button">✕</button>
+      </div>
+
+      <label class="setting-row">
+        <span>Тема оформлення</span>
+        <select id="themeSelect">
+          <option value="xmas">Різдво / Новий рік</option>
+          <option value="indigo">Базова темна</option>
+          <option value="rose">Rose</option>
+          <option value="emerald">Emerald</option>
+        </select>
+      </label>
+
+      <label class="setting-row">
+        <input id="toggleSeconds" type="checkbox" />
+        <span>Показувати секунди біля часу в чаті</span>
+      </label>
+
+      <label class="setting-row">
+        <input id="toggleFsPopups" type="checkbox" />
+        <span>Напівпрозорі повідомлення у fullscreen</span>
+      </label>
+
+      <label class="setting-row">
+        <input id="toggleAnimations" type="checkbox" />
+        <span>Анімації кнопок і переходів</span>
+      </label>
+    </div>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/app.js"></script>
